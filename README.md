@@ -2,7 +2,7 @@
   <source media="(prefers-reduced-motion: reduce) and (max-width: 640px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 990px)" srcset="assets/story-mobile.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/story.png">
   <source media="(max-width: 640px), (min-width: 768px) and (max-width: 990px)" srcset="assets/story-mobile.gif">
-  <img width="100%" src="assets/story.gif" alt="Hi, I’m Kaushal, a systems engineer and technical writer in India. I work on ML and build utilities. Sometimes I go down a rabbit hole to get one tiny detail right. I love software and robotics. Nice to meet you! A little robot waves from my palm.">
+  <img width="100%" src="assets/story.gif" alt="Hi, I’m Kaushal, a systems engineer and technical writer in India. I work on ML. I build utilities. Sometimes I go down a rabbit hole to get one tiny detail right, like making a battery alert fire at exactly 20%. I talk to the people who use my tools. I love software and robotics. Nice to meet you! A little robot waves from my palm.">
 </picture>
 <picture>
   <source media="(max-width: 640px), (min-width: 768px) and (max-width: 990px)" srcset="assets/activity-mobile.svg">

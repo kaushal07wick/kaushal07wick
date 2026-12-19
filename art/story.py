@@ -117,7 +117,7 @@ def face(im, x, y, scale, angle, t, *, turn=0, voice=False, light=0, headset=Fal
         fill(G + 64, 56, 66, 69, 57, 69, 70, 53, 93, 22, 86, 49, 83)
     line(rim, 3, 72, -47, 80, -24, 75, 8, 90, 31, 74, 36, 69, 70, 52, 93)
     # The gaze follows the hand, then the screen.
-    blink = min(abs(t - k) for k in (1.65, 3.2, 6.85, 8.9, 11.4, 13.25, 16, 17.5)) < 0.085
+    blink = min(abs(t - k) for k in (1.65, 3.2, 6.85, 8.9, 16, 17.5, 20.3, 23.7)) < 0.085
     for ex, ey, w in [(25, 0, 20), (68, -4, 9)]:
         brow = -5 + int(sin(4 * t) * 2) if voice else -2
         fill(2,
@@ -354,6 +354,24 @@ def plasma(im, x, y, r, t):
     p.oval(231, 0, 0, 8)
     p.line(231, 2, -26, 0, 26, 0)
     p.line(231, 2, 0, -21, 0, 21)
+    # The plasma settles into a network as the signal reaches the output layer.
+    reveal = ease(t, 4.32, 4.96)
+    if reveal:
+        p.oval(G + 5, 0, 0, 61 * reveal)
+        net = Pen(im, x, y, reveal * r / 74)
+        layers = [(-26, 0, 26), (-36, -12, 12, 36), (-15, 15)]
+        pulse = ((t - 4.32) * 2) % 2
+        for i, nodes in enumerate(layers):
+            left = (i - 1) * 38
+            if i < 2:
+                for start in nodes:
+                    for end in layers[i + 1]:
+                        net.line(G + 48, 2, left, start, left + 38, end)
+                        if i <= pulse < i + 1:
+                            net.oval(231, left + (pulse - i) * 38, start + (pulse - i) * (end - start), 2)
+            for h in nodes:
+                net.oval(G + 16, left, h, 8)
+                net.oval(231 if abs(pulse - i) < 0.28 else G + 95, left, h, 5)
     rng = Random(16)
     for i in range(24):
         phase = (rng.random() + t * 0.6) % 1
@@ -380,7 +398,7 @@ def robot(im, x, y, t):
         p.line(18, 3, foot - 14, -2, foot + 14, -2)
 
     p = Pen(im, x, y + bob)
-    lift = ease(t, 16.7, 17.48)
+    lift = ease(t, FAREWELL - 0.9, FAREWELL - 0.12)
     for s in (-1, 1):
         # Shoulder, elbow and wrist are linked by two fixed-length segments.
         raised = lift if s == 1 else 0
@@ -413,8 +431,8 @@ def robot(im, x, y, t):
     head.fill(46, -56, -27, -44, -14, -41, 22, 48, 22, 41, 35, -41, 35, -56, 21)
     head.fill(1, -46, -16, -36, -26, 36, -26, 46, -16, 46, 11, 36, 22, -36, 22, -46, 11)
     for ex in (-21, 21):
-        if t < 17.6:
-            head.oval(G + 98, ex - 3, -3, 5, 10 if abs(t - 16.8) > 0.1 else 1)
+        if t < FAREWELL:
+            head.oval(G + 98, ex - 3, -3, 5, 10 if abs(t - ROBOT_START - 1) > 0.1 else 1)
         else:
             head.line(G + 96, 5, ex - 8, -1, ex, -10, ex + 8, -1)
     head.line(90, 3, -7, 6, 0, 10, 7, 6)
@@ -434,8 +452,8 @@ def hello(im, t):
         1.07,
         -0.05 + 0.07 * sin(t * 3.5) + 0.10 * a,
         t,
-        turn=a - ease(t, 17.36, 17.92),
-        voice=(0.18 < t < 1.3 or 1.55 < t < 2.48 or 17.85 < t < 19.32),
+        turn=a - ease(t, FAREWELL - 0.24, FAREWELL + 0.32),
+        voice=(0.18 < t < 1.3 or 1.55 < t < 2.48 or FAREWELL + 0.25 < t < FAREWELL + 1.72),
         light=power,
     )
     hand_x = 412 - 73 * a
@@ -472,66 +490,247 @@ def city(p, t):
         p.line(13, 3, x, 19, x, 211)
 
 
-def laptop(p, t):
-    fill, line = p.fill, p.line
-    # Lid and display share a vanishing direction with the keyboard.
-    fill(84, 299, 271, 331, 116, 341, 112, 521, 149, 525, 157, 496, 315, 490, 319)
-    fill(22, 298, 272, 332, 118, 339, 114, 519, 151, 491, 316)
-    fill(0, 310, 267, 341, 126, 507, 160, 480, 304)
-    p.oval(G + 77, 426, 138, 2)
+# Positions in key pitches, measured from the hinge. Both camera angles and
+# each fingertip use these same coordinates.
+KEYS = {}
+for row, (offset, chars) in enumerate(((0.5, "`1234567890-="), (2, "qwertyuiop[]\\"), (2.25, "asdfghjkl;'"), (2.75, "zxcvbnm,./"))):
+    for col, key in enumerate(chars):
+        KEYS[key] = (offset + col, 1.35 + row, 1)
+KEYS.update(
+    {
+        "del": (14, 1.35, 2),
+        "tab": (0.75, 2.35, 1.5),
+        "caps": (0.875, 3.35, 1.75),
+        "enter": (13.875, 3.35, 2.25),
+        "shift": (1.125, 4.35, 2.25),
+        "rshift": (13.625, 4.35, 2.75),
+        "fn": (0.625, 5.35, 1.25),
+        "alt": (1.875, 5.35, 1.25),
+        "cmd": (3.25, 5.35, 1.5),
+        " ": (7.25, 5.35, 6.5),
+        "opt": (11.25, 5.35, 1.5),
+        "left": (12.5, 5.35, 1),
+        "up/down": (13.5, 5.35, 1),
+        "right": (14.5, 5.35, 1),
+    }
+)
+# Both cameras use the same keystrokes, including Shift+, and Shift+Enter to run.
+TEST, BACK, FIX, RETEST = 135, 151, 164, 172
+DOWN, LIFT = 0.04, 0.86
+STROKES = [(90 + 3 * i, key) for i, key in enumerate("return pct < 20")]
+STROKES += [(TEST, "enter"), (BACK, "left"), (BACK + 3, "left"), (BACK + 6, "left"), (FIX, "="), (RETEST, "enter")]
+HOMES = "asdfjkl; "
+FINGER = {"r": 3, "e": 2, "t": 3, "u": 4, "n": 4, " ": 8, "p": 7, "c": 2, "<": 5, "2": 1, "0": 7, "enter": 7, "left": 7, "=": 7}
+PRESSES = [(when, FINGER[key], "," if key == "<" else key) for when, key in STROKES]
+PRESSES += [(when, 0, "shift") for when, key in STROKES if key in ("<", "enter")]
 
-    def uv(u, v):
-        return (341 + 166 * u - 30 * v, 126 + 34 * u + 141 * v + 3 * u * v)
 
-    def bar(c, w, u, v, d):
-        line(c, w, *uv(u, v), *uv(u + d, v))
+def typing_state(frame):
+    code, cursor, result = "", 0, None
+    for when, key in STROKES:
+        if when > frame:
+            break
+        if key == "left":
+            cursor -= 1
+        elif key == "enter":
+            result = code == "return pct <= 20"
+        else:
+            code = code[:cursor] + key + code[cursor:]
+            cursor += 1
+            result = None
+    return code, cursor, result
 
-    for j in range(3):
-        bar(46 if j else G + 98, 4, 0.045 + 0.044 * j, 0.05, 0.018)
-    bar(29, 2, 0.02, 0.10, 0.96)
-    for i in range(10):
-        bar(34, 2, 0.045, 0.165 + 0.071 * i, 0.033)
-    rng = Random(101)
-    count = (t - 7.74) * 3
-    for i in range(10):
-        v = 0.165 + 0.071 * i
-        u = 0.13 + 0.08 * (0, 1, 1, 2, 2, 1, 1, 2, 1, 0)[i]
-        cursor = 0.13 + 0.77 * ease(count - i, 0, 1)
-        for j in range(rng.randint(2, 5)):
-            length = min(rng.uniform(0.05, 0.23), 0.93 - u)
-            if u < cursor:
-                bar((G + 91, 87, 50, 69)[(i + j) % 4], 4, u, v, min(length, cursor - u))
-            u += length + 0.032
-    if count < 10:
-        bar(G + 95, 7, 0.14 + 0.76 * (count % 1), 0.165 + 0.071 * max(0, int(count)), 0.028)
+
+def display(frame):
+    code, cursor, result = typing_state(frame)
+    lcd = Image.new("L", (412, 244))
+    d = ImageDraw.Draw(lcd)
+    d.rounded_rectangle((0, 0, 411, 243), 12, fill=12, outline=89, width=3)
+    d.rounded_rectangle((7, 7, 404, 233), 7, fill=1)
+    d.ellipse((204, 4, 208, 8), fill=47)
+    for i in range(3):
+        d.ellipse((21 + i * 12, 24, 27 + i * 12, 30), fill=G + 85 if not i else 43)
+    d.text((67, 28), "battery.py", font=font(17), fill=84, anchor="lm")
+    d.rounded_rectangle((350, 21, 381, 34), 3, outline=84, width=2)
+    d.rectangle((383, 25, 385, 30), fill=84)
+    d.rectangle((354, 24, 359, 31), fill=G + 89)
+    d.line((10, 47, 401, 47), fill=23, width=2)
+    face = font(23)
+    for index, line in enumerate(("def low_battery(pct):", "    " + code)):
+        y = 77 + 38 * index
+        d.text((24, y), str(index + 1), font=font(19), fill=45, anchor="lm")
+        d.text((53, y), line, font=face, fill=94, anchor="lm")
+        k = 3 if not index else 10
+        d.text((53, y), line[:k], font=face, fill=G + 96, anchor="lm")
+    cx = 53 + face.getlength("    " + code[:cursor])
+    if result is None or BACK <= frame < RETEST:
+        d.rectangle((cx - 1, 102, cx + 1, 128), fill=G + 100)
+    if frame >= FIX:
+        d.text((53 + face.getlength("    return pct "), 115), "<=", font=face, fill=G + 100, anchor="lm")
+    d.line((10, 151, 401, 151), fill=27, width=2)
+    if result is not None:
+        d.text((25, 190), "Alert at 20%", font=font(22), fill=89, anchor="lm")
+        status, color = ("PASS", G + 100) if result else ("FAIL", 99)
+        d.text((380, 190), status, font=font(25), fill=color, anchor="rm")
+        if result:
+            d.line((274, 189, 281, 197, 295, 180), fill=color, width=5)
+        else:
+            d.line((278, 182, 292, 196), fill=color, width=4)
+            d.line((292, 182, 278, 196), fill=color, width=4)
     else:
-        bar(G + 89, 4, 0.13, 0.92, 0.58 * ease(count, 10, 11))
-        line(G + 98, 4, *uv(0.78, 0.9), *uv(0.82, 0.94), *uv(0.9, 0.83))
-    fill(58, 299, 271, 493, 314, 383, 380, 180, 331)
-    fill(91, 180, 331, 383, 380, 493, 314, 493, 321, 383, 389, 180, 339)
-    fill(24, 380, 380, 493, 314, 493, 321, 381, 388)
-    for j in range(5):
-        for i in range(13):
-            x = 299 + i * 13.6 - j * 11
-            y = 280 + i * 3.13 + j * 6.1
-            fill(3, x, y, x + 11, y + 2.4, x + 2, y + 7.3, x - 9, y + 4.8)
-    line(26, 1, 285, 339, 348, 354, 320, 368, 258, 353, 285, 339)
+        d.text((25, 190), "Test at 20%", font=font(20), fill=68, anchor="lm")
+        d.text((380, 190), "Shift + Enter", font=font(16), fill=54, anchor="rm")
+    return lcd
 
 
-def typing_hand(im, x, y, t, far):
-    p = Pen(im, x, y, 0.74 if far else 0.85, -0.1 if far else 0)
-    tone = 56 if far else 87
-    p.fill(tone, -13, -16, 42, -26, 66, -17, 58, 12, 1, 19, -16, 10)
-    for j in range(4):
-        tap = sin(17 * t + 1.8 * j) ** 4
-        xx = 54 - 7 * j
-        yy = -21 + j * 7
-        path = (xx - 14, yy, xx + 16 - j * 2, yy - 4 + 5 * tap, xx + 39 - 4 * j, yy + 9 + 9 * tap)
-        p.line(1, 13, *path)
-        p.line(tone, 9, *path)
-        p.line(G + 91 if j == 0 else 94, 2, xx, yy - 4, xx + 13 - j * 2, yy - 7 + 5 * tap)
-    p.fill(42, -8, 5, 16, 12, 43, 7, 26, 16, 1, 18)
-    p.line(70, 10, 12, 12, 29, 17, 47, 25)
+def wide(u, v, z=0):
+    return (279 + 14 * (u + 0.75) - 10.1 * v, 251 + 3 * (u + 0.75) + 7.8 * v - 16 * z)
+
+
+def close(u, v, z=0):
+    return (272 + (u - 7.5) * (25 + 0.55 * v), 252 + 15.5 * v - 19 * z)
+
+
+def laptop(im, frame, project):
+    p = Pen(im)
+    lcd = display(frame)
+    if project is close:
+        im.paste(lcd, (66, 8))
+    else:
+        # Project the editor onto the tilted lid, keeping its base on the hinge.
+        x, y = wide(-0.75, 0)
+        end_x, end_y = wide(15.75, 0)
+        matrix = np.array([[(end_x - x) / 412, -19 / 244, x + 19], [(end_y - y) / 412, 163 / 244, y - 163], [0, 0, 1]])
+        projected = lcd.transform(im.size, Image.Transform.AFFINE, np.linalg.inv(matrix)[:2].flatten(), Image.Resampling.BILINEAR)
+        im.paste(projected, mask=projected.point(lambda v: 255 if v else 0))
+
+    def plate(tone, u, v, w, h, z=0):
+        p.fill(tone, *project(u, v, z), *project(u + w, v, z), *project(u + w, v + h, z), *project(u, v + h, z))
+
+    plate(1, -0.85, 0, 16.7, 10.7, -0.65)
+    plate(34, -0.75, 0, 16.5, 10.65, -0.4)
+    plate(72, -0.75, 0, 16.5, 10.65)
+    plate(9, 0.6, 0, 13.8, 0.34)
+    plate(30, 4.5, 6.48, 6, 3.53)
+    plate(66, 4.58, 6.59, 5.84, 3.31)
+    plate(39, 6.3, 10.42, 2.4, 0.23)
+    p.line(97, 2, *project(-0.75, 10.65), *project(15.75, 10.65))
+    pressed = {key: abs(when - frame) for when, _, key in PRESSES if abs(when - frame) <= 1}
+    for key, (u, v, width) in KEYS.items():
+        active = pressed.get(key) == 0
+        h = DOWN if active else 0.17
+        plate(G + 97 if key in pressed else 25, u - width / 2, v - 0.48, width, 0.96)
+        plate(G + 99 if active else G + 47 if key in pressed else 5, u - width / 2 + 0.06, v - 0.42, width - 0.12, 0.84, h)
+        if key == "up/down":
+            p.line(53, 1, *project(u - 0.45, v, h), *project(u + 0.45, v, h))
+            for direction in (-1, 1):
+                p.line(
+                    86,
+                    1,
+                    *project(u - 0.12, v + direction * 0.13, h),
+                    *project(u, v + direction * 0.32, h),
+                    *project(u + 0.12, v + direction * 0.13, h),
+                )
+        elif project is close and key != " ":
+            label = {"left": "<", "right": ">", "rshift": "shift"}.get(key, key)
+            p.draw.text(
+                project(u, v, h), label.upper(), font=font(10 if len(label) > 1 else 12), fill=0 if active else 70, anchor="mm"
+            )
+        elif key != " ":
+            p.line(45, 1, *project(u - 0.1, v, h), *project(u + 0.1, v, h))
+
+
+def fingertip(frame, i):
+    u, v, _ = KEYS[HOMES[i]]
+    if i == 8:
+        u = 6.52
+    v += (0.66, -0.04, -0.32, 0.2, 0.2, -0.32, -0.04, 0.66, 0)[i]
+    lift = 0.55 + 0.10 * sin(frame * 0.51 + i * 1.4)
+    for when, finger, key in PRESSES:
+        distance = abs(when - frame)
+        if finger == i and distance < 3:
+            tx, ty, _ = KEYS[key]
+            reach = ease(3 - distance, 0, 2)
+            u += (tx - u) * reach
+            v += (ty - v) * reach
+            lift = DOWN if distance == 0 else LIFT
+    return u, v, lift
+
+
+def typing_hand(im, frame, project, right):
+    p = Pen(im)
+    near = project is close
+    width = 18 if near else 11
+    tone = 89 if right or near else 68
+    first = 4 if right else 0
+    tips = [fingertip(frame, first + i) for i in range(4)]
+    # Let the wrist follow the reach while the other fingers hover over home row.
+    offset = sum(tip[0] - KEYS[HOMES[first + i]][0] for i, tip in enumerate(tips)) * 0.38
+    reach = sum(tip[1] - 3.475 for tip in tips) * 0.34
+    cx = (9.75 if right else 3.75) + offset
+    knuckles = [(cx + i - 1.5, 5.8 + reach + 0.29 * abs(i - 1.5), 1.15) for i in range(4)]
+    wx = cx + (0.7 if right else -0.7)
+    wrist = 9 + reach * 0.62
+    if near:
+        p.fill(
+            12,
+            *project(wx - 1.78, wrist - 0.45, 0.7),
+            *project(wx + 1.78, wrist - 0.45, 0.7),
+            *project(wx + 2.38, 13),
+            *project(wx - 2.38, 13),
+        )
+
+    def segment(points, c, r):
+        for thickness, col in [(r + 4, 2), (r, c - 28), (r - 4, c)]:
+            p.line(col, thickness, *(coord for point in points for coord in point))
+            for point in points:
+                p.oval(col, *point, thickness / 2)
+
+    thumb = (7.53 + offset * 0.75, 6.37 + reach, 0.56) if right else fingertip(frame, 8)
+    side = -1 if right else 1
+    segment([project(wx, wrist - 1, 0.74), project(cx + side * 1.68, 7.25 + reach, 0.61), project(*thumb)], tone - 10, width + 3)
+    for i, (base, tip) in enumerate(zip(knuckles, tips)):
+        x, v, _ = base
+        tx, tv, tz = tip
+        if DOWN < tz < LIFT:
+            tx += offset * 0.55
+            tv += reach * 0.45
+        arch = 1.07 + tz * 0.56
+        points = [
+            project(*base),
+            project(0.56 * x + 0.44 * tx, 0.5 * (v + tv), arch),
+            project(0.15 * x + 0.85 * tx, 0.2 * v + 0.8 * tv, (arch + tz) * 0.6),
+            project(tx, tv, tz),
+        ]
+        finger_width = width - 3 if first + i in (0, 7) else width
+        segment(points, tone, finger_width)
+        p.line(98, 3, *points[1], *points[2])
+        p.line(tone - 45, 2, points[1][0] - 4, points[1][1], points[1][0] + 3, points[1][1] - 1)
+        p.oval(G + 100 if tz == DOWN else 99, *points[-1], finger_width * 0.32, finger_width * 0.26)
+    a = project(cx - 1.79, 6.24 + reach, 1.15)
+    b = project(cx + 1.79, 6.24 + reach, 1.15)
+    l = project(wx - 1.36, wrist, 0.68)
+    r = project(wx + 1.36, wrist, 0.68)
+    p.fill(
+        tone, *a, *project(cx, 5.8 + reach, 1.15), *b, *project(cx + 1.85, 7 + reach, 0.8), *r, *l, *project(cx - 1.85, 7 + reach, 0.8)
+    )
+    p.fill(
+        tone - 33,
+        *a,
+        *project(cx - 1.1, 6.2 + reach, 1.18),
+        *project(wx - 0.56, wrist - 0.5, 0.8),
+        *r,
+        *l,
+        *project(cx - 1.85, 7 + reach, 0.8),
+    )
+    for i in range(3):
+        p.line(tone - 31, 2, *project(cx + i - 1, 6.2 + reach, 1.15), *project(wx + (i - 1) * 0.75, wrist - 1.3, 1))
+    p.line(90, 2, *b, *project(cx + 1.85, 7 + reach, 0.8), *r)
+    if near:
+        p.line(43, 15, *project(wx - 1.68, wrist, 0.66), *project(wx + 1.68, wrist, 0.66))
+        for i in range(-8, 9):
+            p.line(7, 3, *project(wx + i * 0.2, wrist - 0.38, 0.7), *project(wx + i * 0.2, wrist + 0.6, 0.63))
+    return project(wx, wrist - 0.2, 0.75)
 
 
 def desk(im, t):
@@ -551,33 +750,26 @@ def desk(im, t):
     line(24, 7, 9, 133, 22, 246, 47, 335, 49, 432)
     z = sin(t * 3.4)
     hoodie(im, 137, 131 + z * 2, 0.706, 0.7)
-    face(
-        im, 148 + 4 * z, 131 + 3 * z, 0.72, 0.29 + 0.04 * sin(t * 4) - 0.17 * ease(t, 10.7, 11.6), t, turn=1, light=0.6
-    )
-    laptop(p, t)
+    face(im, 148 + 4 * z, 131 + 3 * z, 0.72, 0.29 + 0.04 * sin(t * 4) - 0.17 * ease(t, 8.6, 9.4), t, turn=1, light=0.6)
+    frame = round(t * 1000 / FRAME_MS)
+    laptop(im, frame, wide)
     # A match cut carries the same ball of light into the code editor.
-    a = ease(t, 7.2, 7.98)
+    a = ease(t, DESK, DESK + 0.72)
     if a < 1:
-        plasma(im, 407, 160 + 53 * a, 74 * (1 - a), t)
-    fill(21, 204, 230, 257, 282, 338, 269, 352, 296, 229, 331, 189, 263)
-    line(70, 3, 210, 234, 258, 282, 333, 267)
-    typing_hand(im, 310, 288 + sin(19 * t), t + 0.17, True)
-    line(1, 22, 298, 279, 311, 304)
-    line(69, 2, 302, 273, 316, 302)
-    # Near elbow, forearm, cuff, wrist, and fingers.
-    typing_hand(im, 271 + 5 * sin(4 * t), 324 + 2 * sin(17 * t), t, False)
-    fill(76, 61, 229, 111, 235, 162, 315, 257, 303, 279, 297, 291, 346, 258, 361, 105, 380, 79, 371, 55, 274)
-    fill(9, 61, 231, 109, 237, 158, 320, 255, 306, 280, 347, 250, 360, 103, 378, 81, 370, 56, 268)
+        plasma(im, 407, 160 + 26 * a, 74 * (1 - a), t)
+    x, y = typing_hand(im, frame, wide, False)
+    fill(26, 198, 222, 212, 257, x - 11, y - 22, x + 6, y + 14, 180, 326, 154, 276)
+    line(70, 3, 205, 234, x - 11, y - 22)
+    line(4, 13, x - 9, y - 19, x + 1, y + 12)
+    x, y = typing_hand(im, frame, wide, True)
+    fill(7, 59, 231, 108, 224, 151, 305, x - 13, y - 23, x + 2, y + 17, 110, 374, 80, 366, 53, 268)
+    line(69, 3, 59, 231, 108, 224, 151, 305, x - 13, y - 23, x + 2, y + 17, 110, 374, 80, 366, 53, 268)
     fill(36, 62, 233, 91, 222, 124, 244, 111, 242, 93, 234, 67, 259, 91, 341, 71, 312)
-    fill(29,
-        84, 347, 127, 321, 152, 331, 133, 344, 121, 353,
-        138, 337, 257, 312, 264, 326, 187, 331, 183, 341,
-        174, 332, 136, 359,
-    )
-    fill(27, 97, 368, 254, 348, 151, 364)
-    line(2, 14, 260, 306, 273, 350)
+    fill(28, 84, 347, 127, 321, 152, 331, 133, 344, 121, 353, 138, 337, x - 23, y - 18, x - 16, y - 9, 176, 333, 136, 359)
+    fill(27, 97, 368, x - 18, y + 9, 151, 364)
+    line(2, 19, x - 14, y - 19, x, y + 16)
     for j in range(5):
-        line(47, 2, 254 + 5 * j, 308 - 2 * j, 265 + 5 * j, 352 - 2 * j)
+        line(47, 2, x - 25 + 5 * j, y - 17 - 2 * j, x - 11 + 5 * j, y + 20 - 2 * j)
     # Steam trails rise from the cup.
     for j in range(2):
         for i in range(23):
@@ -590,6 +782,17 @@ def desk(im, t):
     p.oval(94, 469, 350, 25, 5)
     p.oval(3, 469, 350, 21, 3)
     p.text(G + 96, 461, 369, ">_", 15)
+
+
+def detail(im, t):
+    frame = round(t * 1000 / FRAME_MS)
+    p = Pen(im)
+    p.fill(10, 0, 0, W, 0, W, H, 0, H)
+    for i in range(16):
+        p.line(21, 1, 0, i * 29, W, i * 29)
+    laptop(im, frame, close)
+    for right in (False, True):
+        typing_hand(im, frame, close, right)
 
 
 def audio(p, x, y, t):
@@ -656,14 +859,15 @@ def customer(im, y, t, second, talking):
 
 def call(im, t):
     p = Pen(im)
-    voice = 14.24 < t < ROBOT_START
+    elapsed = t - CALL
+    voice = elapsed > 2.08
     tilt = sin(t * 6 if voice else t * 3)
     hoodie(im, 141, 168 + tilt * 3, 0.93, 0.5)
     face(im, 142, 167 + tilt * 4, 0.92, 0.03 + 0.06 * tilt, t, turn=1, voice=voice, headset=True, light=0.5)
     if voice:
         audio(p, 234, 218, t)
-    customer(im, 31, t, False, 12.16 < t < 13.12)
-    customer(im, 196, t, True, 13.16 < t < 14.12)
+    customer(im, 31, t, False, 0 < elapsed < 0.96)
+    customer(im, 196, t, True, 1 < elapsed < 1.96)
     # The monitor stand sits behind the speaker's hand.
     p.fill(18, 301, 353, 515, 353, 515, 367, 300, 367)
     p.line(48, 2, 301, 366, 515, 366)
@@ -671,7 +875,7 @@ def call(im, t):
     p.fill(42, 391, 368, 422, 368, 426, 398, 463, 402, 463, 406, 351, 406, 351, 402, 387, 398)
     p.line(70, 2, 391, 368, 387, 398, 351, 402)
     p.line(30, 3, 276, 409, 535, 409)
-    a = ease(t, 14, 14.72)
+    a = ease(elapsed, 1.84, 2.56)
     if a > 0:
         x = 253 + 12 * a
         y = 478 - 140 * a + 7 * sin(6 * t)
@@ -695,19 +899,21 @@ rows = ["  ".join(letters[ch][i] for ch in "KAUSHAL") for i in range(7)]
 assert all(len(row) == 61 for row in rows)
 
 
-# Each sentence stays on screen while its illustration plays.
-CUES = [
-    (0.0, 36, ("Hi, I’m Kaushal.",)),
-    (2.88, 32, ("I work on ML", "and build utilities.")),
-    (7.2, 30, ("Sometimes I go down", "a rabbit hole to get", "one tiny detail right.")),
-    (12.16, 34, ("I love software", "and robotics.")),
-    (17.6, 36, ("Nice to meet you!",)),
-]
-N_FRAMES = 260
+# A single timeline selects both the shot and its caption.
 FRAME_MS = 80
-ROBOT_START = 15.84
+DESK, DETAIL, CALL, ROBOT_START, FAREWELL = 6.4, 9.6, 15.36, 19.04, 21.76
+CUES = [
+    (0.0, hello, 36, ("Hi, I’m Kaushal.",)),
+    (2.88, hello, 34, ("I work on ML.",)),
+    (DESK, desk, 34, ("I build utilities.",)),
+    (DETAIL, detail, 30, ("Sometimes I go down", "a rabbit hole to get", "one tiny detail right.")),
+    (CALL, call, 31, ("I talk to the people", "who use my tools.")),
+    (ROBOT_START, hello, 34, ("I love software", "and robotics.")),
+    (FAREWELL, hello, 36, ("Nice to meet you!",)),
+]
+N_FRAMES = 312
 PANEL_WIDTH = 440
-ACCENTS = {"Kaushal.", "ML", "utilities.", "rabbit", "hole", "software", "robotics.", "you!"}
+ACCENTS = {"Kaushal.", "ML.", "utilities.", "people", "rabbit", "hole", "software", "robotics.", "you!"}
 
 
 @cache
@@ -732,11 +938,11 @@ def panel(t=None):
     draw = ImageDraw.Draw(bar)
     if t is None:
         # The reduced-motion poster carries the whole introduction.
-        lines = [line for _, _, parts in CUES for line in wrap(" ".join(parts), width=33)]
-        size, elapsed, remaining = 21, 10, 10
+        lines = wrap(" ".join(line for *_, parts in CUES for line in parts), width=37)
+        size, elapsed, remaining = 18, 10, 10
     else:
         index = max(i for i, cue in enumerate(CUES) if cue[0] <= t)
-        start, size, lines = CUES[index]
+        start, _, size, lines = CUES[index]
         end = CUES[index + 1][0] if index + 1 < len(CUES) else N_FRAMES * FRAME_MS / 1000
         elapsed, remaining = t - start, end - t
 
@@ -744,15 +950,18 @@ def panel(t=None):
     line_height = round(size * 1.44)
     top = 302 - (len(lines) - 1) * line_height / 2
     fade = ease(remaining, 0, 0.32)
+    delay = 0
     for i, line in enumerate(lines):
         assert face.getlength(line) <= PANEL_WIDTH, line
-        delay = i * 0.27
-        if t is not None and i == 1 and start < ROBOT_START < end:
-            delay = ROBOT_START - start - 0.32
         # Lift words into place in reading order, then fade the sentence as one.
         x = 0
+        delay = max(delay, i * 0.27)
         for j, word in enumerate(line.split()):
-            phase = ease(elapsed - delay - j * 0.06, 0, 0.40)
+            if t is not None and start == DETAIL and word == "to":
+                # Finish “to get one tiny detail right” on the equals key.
+                delay = FIX * FRAME_MS / 1000 - start - 0.70
+            phase = ease(elapsed - delay, 0, 0.40)
+            delay += 0.06
             if t is not None and start == 0 and j == 0:
                 phase = 1
             ink = MINT if word in ACCENTS else INK
@@ -767,12 +976,8 @@ def panel(t=None):
 
 def scene(t):
     im = Image.new("L", (W, H))
-    if t < CUES[2][0] or t >= ROBOT_START:
-        hello(im, t)
-    elif t < CUES[3][0]:
-        desk(im, t)
-    else:
-        call(im, t)
+    draw = next(draw for start, draw, *_ in reversed(CUES) if start <= t)
+    draw(im, t)
     return print_frame(im)
 
 
@@ -789,6 +994,12 @@ def compose(im, info, phone):
 
 
 def render():
+    for frame, finger, key in PRESSES:
+        assert fingertip(frame, finger) == (*KEYS[key][:2], DOWN), (frame, key)
+    assert typing_state(TEST) == ("return pct < 20", 15, False)
+    assert typing_state(FIX - 1)[1] == 12
+    assert typing_state(FIX) == ("return pct <= 20", 13, None)
+    assert typing_state(RETEST) == ("return pct <= 20", 13, True)
     frames = []
     for i in range(N_FRAMES):
         t = i * FRAME_MS / 1000
@@ -816,10 +1027,10 @@ def render():
             left, top = panel_origin(phone)
             for box in [(0, 0, W, H), (left, top + 200, left + PANEL_WIDTH, top + H)]:
                 samples = set()
-                for second in (1, 5, 10, 13, 17, 19):
-                    animation.seek(second * 1000 // FRAME_MS)
+                for start, *_ in CUES:
+                    animation.seek(round((start + 1.2) * 1000 / FRAME_MS))
                     samples.add(animation.crop(box).convert("RGB").tobytes())
-                assert len(samples) == 6
+                assert len(samples) == len(CUES)
             print(stem, animation.size, animation.n_frames, dest.stat().st_size, flush=True)
 
 
