@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 116 48" preserveAspectRatio="xMinYMid meet">
+  <rect x="-500" y="0" width="1000" height="48" fill="#101417"/>
+  <text x="17" y="29" fill="#a6f59d" font-family="monospace" font-size="14" font-weight="bold">All repos</text>
+  <path d="M101 29l10-10m-10 0h10v10" fill="none" stroke="#a6f59d" stroke-width="1.7"/>
+</svg>

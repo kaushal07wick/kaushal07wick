@@ -8,29 +8,22 @@
   <source media="(max-width: 640px), (min-width: 768px) and (max-width: 990px)" srcset="assets/activity-mobile.svg">
   <img width="100%" src="assets/activity.svg" alt="My public repositories, contribution streak and activity over the past week.">
 </picture>
-
-I build developer tools, run AI locally, and [write about systems](https://medium.com/@kaushalc64).
-
-### `~/projects`
-
-[**OsmoGrep**](https://github.com/kaushal07wick/OsmoGrep) &nbsp; `Rust` &nbsp; Runs tests to catch regressions in AI-generated code.
-
-[**StreamSSN**](https://github.com/kaushal07wick/StreamSSN) &nbsp; `TypeScript` &nbsp; Transcribes live audio with Whisper.
-
-[**mem0-analytics**](https://github.com/kaushal07wick/mem0-analytics) &nbsp; `Python` &nbsp; Tracks model and database latency in Mem0.
-
-<details>
-<summary>8 more projects</summary>
-
-- [**Captions**](https://github.com/kaushal07wick/Captions) · Generates captions for videos using Whisper.
-- [**nanocodex**](https://github.com/kaushal07wick/nanocodex) · A small implementation of Codex in Python.
-- [**litellm-aggregator**](https://github.com/kaushal07wick/litellm-aggregator) · Tracks spending across models and providers with PostgreSQL and Prometheus.
-- [**FamAgent**](https://github.com/kaushal07wick/FamAgent) · Runs workflows that combine multiple AI agents and tools.
-- [**tabmate**](https://github.com/kaushal07wick/tabmate) · Saves, organizes, and exports open Chrome tabs.
-- [**FinSight**](https://github.com/kaushal07wick/FinSight) · Searches JPMorgan Chase earnings calls by meaning.
-- [**breeboost**](https://github.com/kaushal07wick/breeboost) · Detects fraud in synthetic credit card transactions.
-- [**image-scraper**](https://github.com/kaushal07wick/image-scraper) · Collects images from dynamic web pages with Firecrawl.
-
-</details>
-
-[Website](https://thekaushal.xyz) &nbsp; / &nbsp; [LinkedIn](https://www.linkedin.com/in/11kaushalkumar/) &nbsp; / &nbsp; [X](https://x.com/ofcboogeyman) &nbsp; / &nbsp; [Writing](https://medium.com/@kaushalc64)
+<a href="https://github.com/kaushal07wick/OsmoGrep" title="Regression tests for AI-generated code"><picture><source
+  media="(max-width: 640px), (min-width: 768px) and (max-width: 990px)" srcset="assets/osmogrep-mobile.png"><img
+  width="33.32%" src="assets/osmogrep.png" alt="OsmoGrep · Regression tests for AI-generated code"></picture></a><a
+  href="https://github.com/kaushal07wick/StreamSSN" title="Live audio transcription with Whisper"><picture><source
+  media="(max-width: 640px), (min-width: 768px) and (max-width: 990px)" srcset="assets/streamssn-mobile.png"><img
+  width="33.32%" src="assets/streamssn.png" alt="StreamSSN · Live audio transcription with Whisper"></picture></a><a
+  href="https://github.com/kaushal07wick/mem0-analytics" title="Model and database latency in Mem0"><picture><source
+  media="(max-width: 640px), (min-width: 768px) and (max-width: 990px)" srcset="assets/mem0-analytics-mobile.png"><img
+  width="33.32%" src="assets/mem0-analytics.png" alt="mem0-analytics · Model and database latency in Mem0"></picture></a>
+<a href="https://github.com/kaushal07wick?tab=repositories" title="All repositories"><img
+  src="assets/repos.svg" width="51.96%" height="48" alt="All repositories"></a><a
+  href="https://thekaushal.xyz" title="Personal website"><img
+  src="assets/website.svg" width="12%" height="48" alt="Personal website"></a><a
+  href="https://www.linkedin.com/in/11kaushalkumar/" title="LinkedIn"><img
+  src="assets/linkedin.svg" width="12%" height="48" alt="LinkedIn"></a><a
+  href="https://x.com/ofcboogeyman" title="X"><img
+  src="assets/x.svg" width="12%" height="48" alt="X"></a><a
+  href="https://medium.com/@kaushalc64" title="Writing on Medium"><img
+  src="assets/writing.svg" width="12%" height="48" alt="Writing on Medium"></a>
