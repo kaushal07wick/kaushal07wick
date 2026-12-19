@@ -1,10 +1,10 @@
 """Run python3 art/story.py with Pillow and NumPy to rebuild the profile story."""
 
 from functools import cache
-from itertools import pairwise
 from math import cos, pi, sin
 from pathlib import Path
 from random import Random
+from textwrap import wrap
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -367,6 +367,59 @@ def plasma(im, x, y, r, t):
             p.oval(c, xx, yy, 2)
 
 
+def robot(im, x, y, t):
+    """The two feet stay planted while the chassis bobs and the claw waves."""
+    p = Pen(im, x, y)
+    bob = round(3 * sin(t * 5))
+    for s in (-1, 1):
+        foot = 19 * s
+        p.line(42, 14, foot, -13, 13 * s, -44 + bob)
+        p.oval(91, foot, -18, 10)
+        p.oval(12, foot, -18, 6)
+        p.oval(81, foot, -5, 16, 8)
+        p.line(18, 3, foot - 14, -2, foot + 14, -2)
+
+    p = Pen(im, x, y + bob)
+    lift = ease(t, 16.7, 17.48)
+    for s in (-1, 1):
+        # Shoulder, elbow and wrist are linked by two fixed-length segments.
+        raised = lift if s == 1 else 0
+        upper = 0.44 + 1.03 * raised
+        lower = 0.22 + raised * (2.84 + 0.52 * sin(8 * t))
+        elbow = (s * (34 + 39 * sin(upper)), -71 + 39 * cos(upper))
+        wrist = (elbow[0] + s * 36 * sin(lower), elbow[1] + 36 * cos(lower))
+        p.line(39, 13, s * 34, -71, *elbow, *wrist)
+        p.line(96, 3, s * 34, -74, *elbow, *wrist)
+        p.oval(91, *elbow, 10)
+        p.oval(8, *elbow, 7)
+        p.oval(G + 80, *elbow, 3)
+        claw = Pen(im, *p.pt(*wrist), angle=-s * lower)
+        claw.oval(54, 0, 0, 10)
+        for finger in (-1, 1):
+            claw.line(95, 5, 0, 0, finger * 12, 7, finger * 12, 17, finger * 7, 21)
+
+    p.fill(87, -38, -83, 38, -83, 29, -34, 18, -26, -18, -26, -29, -34)
+    p.fill(46, -38, -83, -20, -66, -16, -33, 26, -33, 18, -26, -18, -26, -29, -34)
+    p.oval(1, 1, -55, 17)
+    p.oval(G + 58, 1, -55, 12)
+    p.oval(230, 1, -55, 7)
+    p.line(53, 21, 0, -102, 0, -83)
+    head = Pen(im, x, y - 129 + bob, angle=0.12 * sin(3 * t))
+    head.line(72, 4, 0, -32, 0, -57)
+    head.oval(G + 85, 0, -58, 7)
+    head.oval(231, 0, -58, 3)
+    head.line(48, 24, -61, 0, 61, 0)
+    head.fill(92, -56, -27, -43, -40, 43, -40, 56, -27, 56, 21, 41, 35, -41, 35, -56, 21)
+    head.fill(46, -56, -27, -44, -14, -41, 22, 48, 22, 41, 35, -41, 35, -56, 21)
+    head.fill(1, -46, -16, -36, -26, 36, -26, 46, -16, 46, 11, 36, 22, -36, 22, -46, 11)
+    for ex in (-21, 21):
+        if t < 17.6:
+            head.oval(G + 98, ex - 3, -3, 5, 10 if abs(t - 16.8) > 0.1 else 1)
+        else:
+            head.line(G + 96, 5, ex - 8, -1, ex, -10, ex + 8, -1)
+    head.line(90, 3, -7, 6, 0, 10, 7, 6)
+
+
 def hello(im, t):
     a = ease(t, 2.68, 3.46)
     power = ease(t, 3.40, 4.51)
@@ -381,13 +434,15 @@ def hello(im, t):
         1.07,
         -0.05 + 0.07 * sin(t * 3.5) + 0.10 * a,
         t,
-        turn=a,
-        voice=(0.18 < t < 1.3 or 1.55 < t < 2.48),
+        turn=a - ease(t, 17.36, 17.92),
+        voice=(0.18 < t < 1.3 or 1.55 < t < 2.48 or 17.85 < t < 19.32),
         light=power,
     )
     hand_x = 412 - 73 * a
     hand_y = 248 + 74 * a + 4 * sin(t * 3.4)
-    if power:
+    if t >= ROBOT_START:
+        robot(im, hand_x + 59, hand_y - 27, t)
+    elif power:
         plasma(im, 410 + 6 * sin(t * 3.4), 242 - power * (79 + 8 * sin(t * 3)), (73 + 4 * sin(7 * t)) * power, t)
     if a < 0.52:
         wave(im, hand_x, hand_y, 0.29 * sin(t * 7.6) + 1.12 * ease(a, 0.1, 0.53))
@@ -601,14 +656,14 @@ def customer(im, y, t, second, talking):
 
 def call(im, t):
     p = Pen(im)
-    voice = 14.34 < t < 16.18 or 18.52 < t < 20.15
+    voice = 14.24 < t < ROBOT_START
     tilt = sin(t * 6 if voice else t * 3)
     hoodie(im, 141, 168 + tilt * 3, 0.93, 0.5)
     face(im, 142, 167 + tilt * 4, 0.92, 0.03 + 0.06 * tilt, t, turn=1, voice=voice, headset=True, light=0.5)
     if voice:
         audio(p, 234, 218, t)
-    customer(im, 31, t, False, 12.02 < t < 14.18)
-    customer(im, 196, t, True, 16.39 < t < 18.26)
+    customer(im, 31, t, False, 12.16 < t < 13.12)
+    customer(im, 196, t, True, 13.16 < t < 14.12)
     # The monitor stand sits behind the speaker's hand.
     p.fill(18, 301, 353, 515, 353, 515, 367, 300, 367)
     p.line(48, 2, 301, 366, 515, 366)
@@ -616,14 +671,7 @@ def call(im, t):
     p.fill(42, 391, 368, 422, 368, 426, 398, 463, 402, 463, 406, 351, 406, 351, 402, 387, 398)
     p.line(70, 2, 391, 368, 387, 398, 351, 402)
     p.line(30, 3, 276, 409, 535, 409)
-    a = ease(t, 14, 14.72) - ease(t, 16.05, 16.8) + ease(t, 18.28, 18.86) - ease(t, 20, 20.63)
-    if t > 18.48:
-        # Share the test output in the top pane after the demo.
-        p.fill(3, 300, 31, 515, 31, 515, 185, 300, 185)
-        p.text(72, 317, 55, "$ test login", 19)
-        p.text(G + 95, 317, 96, "> bug caught", 21)
-        p.text(87, 317, 138, "auth.test", 16)
-        p.line(G + 94, 4, 469, 140, 475, 146, 488, 131)
+    a = ease(t, 14, 14.72)
     if a > 0:
         x = 253 + 12 * a
         y = 478 - 140 * a + 7 * sin(6 * t)
@@ -647,80 +695,71 @@ rows = ["  ".join(letters[ch][i] for ch in "KAUSHAL") for i in range(7)]
 assert all(len(row) == 61 for row in rows)
 
 
-# Start time, terminal speaker or prompt, and the two lines to type.
+# Each sentence stays on screen while its illustration plays.
 CUES = [
-    (0, "./profile", "Hi, I'm Kaushal.", "I build developer tools."),
-    (3.2, "./idea", "AI writes code.", "What if it breaks something?"),
-    (7.2, "./build", "So I built OsmoGrep.", "It runs tests on AI edits."),
-    (11.84, "./call", "customer", "What if we break login?"),
-    (14.24, "./call", "kaushal", "Let's try it together."),
-    (16.32, "./call", "customer", "Did the tests catch it?"),
-    (18.40, "./call", "kaushal", "Yep. Before we merged it."),
+    (0.0, 36, ("Hi, I’m Kaushal.",)),
+    (2.88, 32, ("I work on ML", "and build utilities.")),
+    (7.2, 30, ("Sometimes I go down", "a rabbit hole to get", "one tiny detail right.")),
+    (12.16, 34, ("I love software", "and robotics.")),
+    (17.6, 36, ("Nice to meet you!",)),
 ]
 N_FRAMES = 260
 FRAME_MS = 80
-CHAPTERS = [cue[0] for cue in CUES[:4]] + [N_FRAMES * FRAME_MS / 1000]
-
-
-def baseline_text(bar):
-    draw = ImageDraw.Draw(bar)
-
-    def text(x, y, s, px, c, weight=True):
-        draw.text((x, y), s, fill=c, font=font(px, weight), anchor="ls")
-
-    return text
+ROBOT_START = 15.84
+PANEL_WIDTH = 440
+ACCENTS = {"Kaushal.", "ML", "utilities.", "rabbit", "hole", "software", "robotics.", "you!"}
 
 
 @cache
 def identity():
-    bar = Image.new("RGB", (550, H), BG)
-    text = baseline_text(bar)
-    text(0, 49, "kaushal@wick", 22, MINT)
-    text(159, 49, ":~$", 22, PALETTE[5], False)
+    bar = Image.new("RGB", (PANEL_WIDTH, H), BG)
+    draw = ImageDraw.Draw(bar)
     for i, row in enumerate(rows):
         edge = "".join(
             "+" if i < 6 and ch == "#" and (j == 0 or row[j - 1] == " ") else ch for j, ch in enumerate(row)
         )
-        text(4, 99 + i * 13, row.replace("#", ":"), 15, PALETTE[3])
-        text(0, 94 + i * 13, edge, 15, INK)
-    text(0, 225, "Systems engineer", 23, INK)
-    text(231, 225, "/", 22, MINT)
-    text(258, 225, "Technical writer", 23, INK)
-    text(0, 260, "India  ·  UTC+05:30", 21, PALETTE[5], False)
+        draw.text((3, 53 + i * 10), row.replace("#", ":"), font=font(11), fill=PALETTE[3], anchor="ls")
+        draw.text((0, 49 + i * 10), edge, font=font(11), fill=INK, anchor="ls")
+    draw.text((0, 150), "Systems engineer", font=font(18), fill=INK, anchor="ls")
+    draw.text((188, 150), "/", font=font(18), fill=MINT, anchor="ls")
+    draw.text((214, 150), "Technical writer", font=font(18), fill=INK, anchor="ls")
+    draw.text((0, 181), "India  ·  UTC+05:30", font=font(17, False), fill=PALETTE[5], anchor="ls")
     return bar
 
 
-def panel(t):
-    start, cmd, first, second = next(c for c in reversed(CUES) if c[0] <= t)
-    dt = t - start
+def panel(t=None):
     bar = identity().copy()
-    d = ImageDraw.Draw(bar)
-    text = baseline_text(bar)
-    text(213, 49, cmd, 22, INK, False)
-    # Four advancing segments make the reading time visible.
-    for j, (a, b) in enumerate(pairwise(CHAPTERS)):
-        x = 409 + j * 35
-        width = round(27 * min(1, max(0, (t - a) / (b - a))))
-        d.rectangle((x, 40, x + 27, 43), fill=PALETTE[2])
-        if width:
-            d.rectangle((x, 40, x + width, 43), fill=MINT)
-    if cmd == "./call":
-        text(0, 331, "@" + first, 25, MINT)
-        x, y = 0, 377
-        line = second[: int(dt * 34) + 1]
+    draw = ImageDraw.Draw(bar)
+    if t is None:
+        # The reduced-motion poster carries the whole introduction.
+        lines = [line for _, _, parts in CUES for line in wrap(" ".join(parts), width=33)]
+        size, elapsed, remaining = 21, 10, 10
     else:
-        text(0, 331, ">", 27, MINT)
-        line = first[: int(dt * 28) + 3]
-        x, y = 32, 331
-        if dt > 0.87:
-            text(x, y, first, 27, INK)
-            x, y = 32, 377
-            line = second[: int((dt - 0.87) * 28) + 1]
-    text(x, y, line, 27, INK)
-    end = round(x + font(27).getlength(line)) + 4
-    assert end + 14 < bar.width
-    if dt < 1.44 or int(dt * 3) % 2 == 0:
-        d.rectangle((end, y - 21, end + 12, y + 2), fill=MINT)
+        index = max(i for i, cue in enumerate(CUES) if cue[0] <= t)
+        start, size, lines = CUES[index]
+        end = CUES[index + 1][0] if index + 1 < len(CUES) else N_FRAMES * FRAME_MS / 1000
+        elapsed, remaining = t - start, end - t
+
+    face = font(size)
+    line_height = round(size * 1.44)
+    top = 302 - (len(lines) - 1) * line_height / 2
+    fade = ease(remaining, 0, 0.32)
+    for i, line in enumerate(lines):
+        assert face.getlength(line) <= PANEL_WIDTH, line
+        delay = i * 0.27
+        if t is not None and i == 1 and start < ROBOT_START < end:
+            delay = ROBOT_START - start - 0.32
+        # Lift words into place in reading order, then fade the sentence as one.
+        x = 0
+        for j, word in enumerate(line.split()):
+            phase = ease(elapsed - delay - j * 0.06, 0, 0.40)
+            if t is not None and start == 0 and j == 0:
+                phase = 1
+            ink = MINT if word in ACCENTS else INK
+            color = tuple(round(a + (b - a) * phase * fade) for a, b in zip(BG, ink))
+            y = top + i * line_height + round(15 * (1 - phase) - 7 * (1 - fade))
+            draw.text((x, round(y)), word, font=face, fill=color, anchor="lm")
+            x += face.getlength(word + " ")
     palette = Image.new("P", (1, 1))
     palette.putpalette(PAL)
     return bar.quantize(palette=palette, dither=Image.Dither.NONE)
@@ -728,20 +767,24 @@ def panel(t):
 
 def scene(t):
     im = Image.new("L", (W, H))
-    if t < CHAPTERS[2]:
+    if t < CUES[2][0] or t >= ROBOT_START:
         hello(im, t)
-    elif t < CHAPTERS[3]:
+    elif t < CUES[3][0]:
         desk(im, t)
     else:
         call(im, t)
     return print_frame(im)
 
 
+def panel_origin(phone):
+    return ((W - PANEL_WIDTH) // 2, H) if phone else (560, 0)
+
+
 def compose(im, info, phone):
-    canvas = Image.new("P", (606, 862) if phone else (1152, H))
+    canvas = Image.new("P", (W, H * 2) if phone else (1024, H))
     canvas.putpalette(PAL)
-    canvas.paste(im, (31, 0) if phone else (0, 0))
-    canvas.paste(info, (28, H) if phone else (576, 0))
+    canvas.paste(im, (0, 0))
+    canvas.paste(info, panel_origin(phone))
     return canvas
 
 
@@ -754,7 +797,7 @@ def render():
     for phone in (False, True):
         stem = "story-mobile" if phone else "story"
         dest = ASSETS / (stem + ".gif")
-        still = compose(scene(5.18), panel(2.4), phone)
+        still = compose(scene(5.18), panel(), phone)
         still.save(ASSETS / (stem + ".png"))
         first = compose(*frames[0], phone)
         first.save(
@@ -769,13 +812,14 @@ def render():
         with Image.open(dest) as animation:
             assert animation.n_frames == N_FRAMES and animation.info["loop"] == 0
             assert animation.info["duration"] == FRAME_MS
-            # Catch a frozen or mis-encoded illustration even if the captions animate.
-            samples = set()
-            for second in (1, 5, 10, 13, 19):
-                animation.seek(second * 1000 // FRAME_MS)
-                x = 31 if phone else 0
-                samples.add(animation.crop((x, 0, x + W, H)).convert("RGB").tobytes())
-            assert len(samples) == 5
+            # Check that both the art and the narration change in the encoded GIF.
+            left, top = panel_origin(phone)
+            for box in [(0, 0, W, H), (left, top + 200, left + PANEL_WIDTH, top + H)]:
+                samples = set()
+                for second in (1, 5, 10, 13, 17, 19):
+                    animation.seek(second * 1000 // FRAME_MS)
+                    samples.add(animation.crop(box).convert("RGB").tobytes())
+                assert len(samples) == 6
             print(stem, animation.size, animation.n_frames, dest.stat().st_size, flush=True)
 
 
