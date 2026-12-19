@@ -1,4 +1,13 @@
-<picture><source media="(max-width: 640px), (min-width: 768px) and (max-width: 990px)" srcset="assets/tty-mobile.svg"><img width="100%" src="assets/tty.svg" alt="Kaushal · systems engineer and technical writer based in India. An animated ASCII terminal shows my public repositories, contribution streak and activity over the last seven days."></picture>
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (max-width: 640px), (prefers-reduced-motion: reduce) and (min-width: 768px) and (max-width: 990px)" srcset="assets/story-mobile.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/story.png">
+  <source media="(max-width: 640px), (min-width: 768px) and (max-width: 990px)" srcset="assets/story-mobile.gif">
+  <img width="100%" src="assets/story.gif" alt="Kaushal, systems engineer and technical writer in India. I wave hello, turn a plasma orb into code on my laptop, and demo how OsmoGrep catches a login bug on a customer call.">
+</picture>
+<picture>
+  <source media="(max-width: 640px), (min-width: 768px) and (max-width: 990px)" srcset="assets/activity-mobile.svg">
+  <img width="100%" src="assets/activity.svg" alt="My public repositories, contribution streak and activity over the past week.">
+</picture>
 
 I build developer tools, run AI locally, and [write about systems](https://medium.com/@kaushalc64).
 

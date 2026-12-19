@@ -1,0 +1,783 @@
+"""Run python3 art/story.py with Pillow and NumPy to rebuild the profile story."""
+
+from functools import cache
+from itertools import pairwise
+from math import cos, pi, sin
+from pathlib import Path
+from random import Random
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+ART = Path(__file__).resolve().parent
+ASSETS = ART.parent / "assets"
+W, H = 544, 432
+BG = (8, 10, 12)
+INK = (229, 232, 221)
+MINT = (166, 245, 157)
+# Paint in two ramps of 101 tones each, then screen-print them with a glyph grid.
+G = 128
+
+
+def ramp(end):
+    return [tuple(round(a + (b - a) * i / 7) for a, b in zip(BG, end)) for i in range(8)]
+
+
+PALETTE = ramp(INK) + ramp(MINT)
+PALETTE.extend([(203, 255, 193), (245, 255, 235)])
+PAL = bytes(v for color in PALETTE for v in color)
+
+
+@cache
+def font(px, bold=True):
+    return ImageFont.truetype(str(ART / ("plexbold.woff2" if bold else "plex.woff2")), px)
+
+
+def ease(t, lo, hi):
+    s = max(0, min(1, (t - lo) / (hi - lo)))
+    return s * s * (3 - 2 * s)
+
+
+def texture():
+    glyphs = Image.new("L", (W, H))
+    draw = ImageDraw.Draw(glyphs)
+    rng = Random(42)
+    for y in range(0, H, 9):
+        line = "".join(rng.choice("#@*:.<>$x=018%+/\\?") for _ in range(W // 6 + 1))
+        draw.text((0, y - 3), line, font=font(10), fill=255)
+    bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
+    return (np.array(glyphs, dtype=np.float32) / 255 - 0.21) * 1.65 + (np.tile(bayer, (H // 4, W // 4)) - 7.5) / 13
+
+
+SCREEN = texture()
+
+
+def print_frame(im):
+    a = np.asarray(im)
+    tone = (a % G).astype(np.float32) / 100
+    value = tone + SCREEN * np.minimum(tone, 1 - tone)
+    index = np.clip(np.rint(value * 7), 0, 7).astype("uint8")
+    index[(a >= G) & (index > 0)] += 8
+    index[a == 230] = 16
+    index[a == 231] = 17
+    return Image.fromarray(index)
+
+
+class Pen:
+    def __init__(self, im, x=0, y=0, scale=1, angle=0):
+        self.draw = ImageDraw.Draw(im)
+        self.x, self.y = x, y
+        self.a, self.b = scale * cos(angle), scale * sin(angle)
+        self.scale = scale
+
+    def pt(self, x, y):
+        return (round(self.x + self.a * x - self.b * y), round(self.y + self.b * x + self.a * y))
+
+    def path(self, p):
+        return [self.pt(x, y) for x, y in zip(p[::2], p[1::2])]
+
+    def fill(self, c, *p):
+        self.draw.polygon(self.path(p), fill=c)
+
+    def line(self, c, w, *p):
+        self.draw.line(self.path(p), fill=c, width=max(1, round(w * self.scale)), joint="curve")
+
+    def oval(self, c, x, y, rx, ry=None):
+        x, y = self.pt(x, y)
+        rx, ry = round(rx * self.scale), round((ry if ry is not None else rx) * self.scale)
+        self.draw.ellipse((x - rx, y - ry, x + rx, y + ry), fill=c)
+
+    def text(self, c, x, y, s, size):
+        self.draw.text(self.pt(x, y), s, font=font(size), fill=c, anchor="lt")
+
+
+def face(im, x, y, scale, angle, t, *, turn=0, voice=False, light=0, headset=False):
+    p = Pen(im, x, y, scale, angle)
+    fill, line, oval = p.fill, p.line, p.oval
+    rim = G + round(70 + 30 * light) if light else 96
+    skin = 86
+    # Jaw, temple, cheek and cast shadow from the fringe.
+    fill(0, -77, -44, 5, -94, 72, -64, 83, -24, 79, 8, 94, 32, 79, 39, 72, 72, 54, 97, 23, 92, -45, 60, -75, 15)
+    fill(skin, -71, -44, 7, -88, 68, -62, 80, -24, 75, 8, 90, 31, 74, 36, 69, 70, 52, 93, 20, 87, -44, 55, -70, 16)
+    fill(42,
+        -66, -28, 5, -84, 68, -62, 72, -45, 51, -29,
+        18, -40, 1, -9, -15, 7, -8, 25, 4, 33,
+        0, 46, 33, 81, 59, 81, 52, 93, 17, 85,
+        -45, 55, -70, 14,
+    )
+    fill(13, -57, -14, -22, -20, -27, 13, -18, 38, 0, 60, 13, 74, -40, 51)
+    fill(100, 1, -7, 22, -32, 50, -31, 18, -7, 4, 17, -6, 14)
+    fill(68, 4, 23, 32, 12, 45, 13, 10, 33)
+    fill(99, 35, 21, 52, 13, 57, 34, 75, 35, 68, 47, 29, 43)
+    fill(52, 58, -4, 68, 9, 65, 25, 79, 34, 62, 32)
+    line(3, 2, 60, 0, 63, 17, 71, 29, 66, 33)
+    fill(0, 54, 33, 62, 32, 65, 36)
+    if light:
+        fill(G + 82, 79, -22, 75, 7, 90, 31, 75, 36, 71, 59, 69, 36, 81, 29, 68, 7)
+        fill(G + 64, 56, 66, 69, 57, 69, 70, 53, 93, 22, 86, 49, 83)
+    line(rim, 3, 72, -47, 80, -24, 75, 8, 90, 31, 74, 36, 69, 70, 52, 93)
+    # The gaze follows the hand, then the screen.
+    blink = min(abs(t - k) for k in (1.65, 3.2, 6.85, 8.9, 11.4, 13.25, 16, 17.5)) < 0.085
+    for ex, ey, w in [(25, 0, 20), (68, -4, 9)]:
+        brow = -5 + int(sin(4 * t) * 2) if voice else -2
+        fill(2,
+            ex - w - 6, ey - 14 + brow, ex - w + 3, ey - 20 + brow, ex + w, ey - 13, ex + w - 2, ey - 8, ex - w + 3, ey - 13 + brow,
+        )
+        if blink:
+            line(1, 4, ex - w, ey - 1, ex, ey + 3, ex + w, ey - 1)
+            continue
+        fill(100, ex - w, ey, ex - 4, ey - 5, ex + w, ey, ex + w - 4, ey + 5, ex - 5, ey + 8)
+        pupil = ex + turn * w * 0.43
+        oval(0, pupil, ey + 1, w * 0.35, 7)
+        oval(rim, pupil + 2, ey - 1, 1.8)
+        fill(0,
+            ex - w - 4, ey - 3, ex - w, ey - 2, ex - 4, ey - 7, ex + w, ey - 2, ex + w, ey + 1,
+            ex - 4, ey - 3, ex - w + 1, ey + 2,
+        )
+        line(18, 1, ex - 6, ey + 9, ex + 5, ey + 8)
+    # Speech and smile.
+    opening = round(3 + 8 * abs(sin(t * 13))) if voice else 0
+    corner = 44 if voice or turn < 0.3 else 50
+    fill(1, 28, corner, 46, 48, 69, 45, 60, 51 + opening, 46, 51 + opening)
+    if opening > 3:
+        fill(99, 35, 48, 64, 47, 59, 50, 45, 51)
+    line(30, 2, 45, 56 + opening, 55, 57 + opening, 60, 55 + opening)
+    for j in range(11):
+        xx = 10 + 4 * j
+        yy = 67 + j * 1.5 + sin(j * 7) * 3
+        line(16, 1, xx, yy, xx + 2, yy - 4)
+    # Hair is built from tapered locks, with one moving forelock.
+    sway = 3 * sin(t * 3)
+    locks = (
+        -68, 39, -92, 23, -83, 20, -109, -6, -94, -5, -109, -36, -99, -34,
+        -107, -62, -89, -53, -96, -87, -72, -76, -70, -97, -40, -94, -6, -119,
+        -11, -107, 18, -113, 46, -105, 79, -113, 69, -102, 102, -96, 86, -80,
+        99, -78, 88, -61, 94, -40, 74, -56, 74, -32, 53, -54, 31 + sway, -28,
+        33 + sway, -45, -2, -20, 3, -39, -20, -23, -29, 13, -42, 1, -55, 17,
+    )
+    line(72, 5, *locks[:44])
+    fill(2, *locks)
+    fill(26,
+        -103, -58, -86, -50, -91, -81, -60, -68, -66, -91,
+        -31, -91, -17, -102, -25, -89, 14, -103, 44, -99,
+        75, -110, 43, -91, 5, -89, -26, -73, -44, -51,
+        -45, -64, -67, -39, -65, -52, -89, -24,
+    )
+    fill(53, -93, -83, -58, -72, -31, -92, 15, -109, -41, -74, -45, -63)
+    fill(43, -90, -18, -59, -46, -62, -25, -80, 4, -69, -26)
+    fill(30, -44, -12, -10, -66, 31, -83, 68, -90, 92, -96, 75, -78, 50, -79, 26, -67, -5, -58)
+    fill(57, -17, -75, 15, -93, 42, -91, 75, -105, 49, -87, 8, -86)
+    fill(15, 6, -39, 26, -62, 76, -76, 88, -54, 62, -66, 44, -59, 38, -42, 38, -56)
+    line(rim, 3, -63, -92, -39, -92, -8, -115, -13, -105, 16, -112, 47, -104, 78, -112, 69, -102, 99, -96, 85, -80)
+    line(rim, 2, 49, -85, 77, -90, 91, -96)
+    line(rim, 2, 57, -56, 71, -39, 70, -55, 91, -43, 87, -59)
+    line(72, 1, -66, -63, -42, -81, -29, -83)
+    # Ear and an optional call headset with a boom mic.
+    fill(10, -29, 11, -50, -7, -64, 0, -64, 20, -48, 37, -34, 37, -28, 28)
+    fill(69, -29, 15, -48, -3, -61, 2, -60, 18, -45, 34, -34, 32)
+    line(19, 3, -53, 14, -52, 7, -39, 11, -43, 20, -36, 24)
+    if headset:
+        line(5, 19, 9, -109, -23, -87, -49, -34, -51, 1)
+        line(87, 5, 8, -113, -23, -91, -49, -35, -54, 0)
+        oval(79, -49, 8, 32, 43)
+        oval(3, -48, 8, 30, 40)
+        oval(44, -52, 8, 21, 31)
+        oval(9, -53, 8, 18, 27)
+        line(G + 95, 4, -60, 1, -51, 8, -60, 15)
+        line(0, 9, -40, 30, -16, 59, 20, 65, 38, 61)
+        line(83, 2, -40, 29, -15, 56, 20, 62, 36, 59)
+        oval(2, 36, 60, 14, 7)
+        line(G + 96, 3, 41, 58, 46, 58)
+
+
+def hoodie(im, x, y, scale, light=0):
+    p = Pen(im, x, y, scale)
+    fill, line = p.fill, p.line
+    rim = G + 75 if light else 80
+    fill(32, -55, 6, -7, 28, 30, 75, 35, 126, -57, 82, -81, 64)
+    fill(6, -53, 26, 30, 85, 30, 99, -47, 67)
+    fill(64,
+        -105, 84, -113, 51, -99, 30, -69, 24, -43, 45,
+        -4, 79, 46, 95, 84, 79, 119, 111, 116, 128,
+        157, 161, 175, 234, 181, 330, -177, 330, -165, 183,
+        -157, 145, -143, 125, -106, 105,
+    )
+    fill(7,
+        -105, 87, -109, 52, -95, 33, -69, 28, -47, 48,
+        -4, 85, 49, 98, 86, 85, 114, 110, 110, 130,
+        154, 164, 169, 234, 178, 330, -175, 330, -162, 188,
+        -152, 147, -141, 129, -101, 107,
+    )
+    fill(29, -105, 51, -75, 43, -38, 71, 31, 107, 53, 131, 21, 120, -59, 87, -107, 78)
+    fill(50, -102, 75, -41, 87, 45, 129, -64, 94)
+    fill(31, -58, 111, -111, 117, -146, 143, -154, 164, -98, 136, -73, 144, -97, 130, -57, 123, -9, 138)
+    fill(18, -38, 131, 50, 157, 64, 214, 20, 202, -13, 154)
+    fill(24, 50, 134, 84, 96, 106, 108, 73, 122, 116, 119, 85, 131, 124, 157, 128, 215, 112, 182, 83, 153)
+    fill(30, -164, 227, -146, 162, -102, 144, -73, 159, -104, 154, -143, 193, -136, 178)
+    fill(20, -144, 255, -96, 201, -68, 184, -124, 244)
+    line(rim, 3, 24, 96, 46, 100, 85, 83, 115, 110, 114, 129, 156, 163)
+    line(40, 2, -68, 144, -45, 168, -31, 227, -2, 256)
+    for a in (26, 76):
+        p.oval(74, a, 137, 5)
+        p.oval(3, a, 137, 3)
+        line(58, 3, a, 139, a + 6, 173, a + 4, 213)
+        line(89, 3, a + 4, 213, a + 4, 223)
+    line(G + 90, 5, -37, 181, -25, 191, -37, 201)
+    line(G + 90, 5, -21, 201, -6, 201)
+
+
+def wave(im, x, y, angle):
+    p = Pen(im, x, y, 1, angle)
+    fill, line = p.fill, p.line
+    # The fingers fan out with the wrist instead of sliding across the palm.
+    fingers = [(-30, -62, -49, -127, 10), (-11, -75, -15, -146, 10), (9, -73, 18, -136, 9), (26, -60, 45, -110, 8)]
+    for w, c in [(5, 1), (0, 83)]:
+        for x0, y0, x1, y1, r in fingers:
+            line(c, 2 * r + w, x0, y0, x1, y1)
+            p.oval(c, x1, y1, r + w * 0.5)
+    for x0, y0, x1, y1, r in fingers:
+        line(40, 5, x0 + 4, y0, x1 + 5, y1)
+        line(44, 1, x1 - 3, y1 + 17, x1 + 4, y1 + 16)
+    fill(1, -23, 15, -35, -20, -69, -65, -67, -76, -57, -77, -37, -58, -34, -70, 34, -64, 29, -22, 22, 5, 26, 21)
+    fill(85,
+        -20, 13, -32, -20, -67, -66, -65, -73, -58, -74,
+        -33, -51, -36, -72, -15, -79, 13, -79, 33, -65,
+        26, -21, 20, 4, 22, 16,
+    )
+    fill(48, 28, -68, 13, -23, -1, -10, -5, 6, 20, 10, 26, -20)
+    fill(53, -56, -63, -32, -47, -19, -39, -15, -25, -35, -47)
+    line(16, 2, -27, -59, -7, -54, 9, -55)
+    line(32, 2, -5, -49, -14, -39, -10, -18)
+    line(31, 2, 20, -62, 9, -53, 0, -34)
+    line(98, 2, -21, -15, -27, -22, -34, -35)
+    if angle > 0.32:
+        return
+    for s in (-1, 1):
+        for i in (0, 1):
+            u = s * (59 + 12 * i)
+            line(G + 90 - i * 21, 3, u, -147 + 11 * i, u + s * 11, -133, u + s * 15, -113 - i * 6)
+
+
+def palm(im, x, y, scale, angle, light):
+    p = Pen(im, x, y, scale, angle)
+    fill, line = p.fill, p.line
+    glow = G + 97 if light else 96
+    # Fingers curl at different heights under the sphere.
+    fill(65,
+        -16, -14, 5, -28, 19, -54, 29, -60, 33, -54,
+        28, -36, 17, -20, 52, -23, 90, -40, 111, -67,
+        121, -69, 119, -57, 99, -31, 134, -51, 145, -50,
+        142, -42, 108, -10, 31, 15,
+    )
+    line(glow, 3, -15, -15, 4, -30, 19, -54, 29, -59)
+    line(16, 3, 46, -16, 91, -35, 115, -60)
+    fill(26, -16, -13, 27, -19, 58, -17, 98, -21, 129, -41, 141, -43, 137, -34, 116, -13, 64, 17, 28, 23, 8, 29)
+    fill(88,
+        -18, -13, 8, -23, 46, -22, 66, -32, 83, -32,
+        88, -27, 75, -19, 50, -10, 79, -11, 108, -21,
+        123, -31, 132, -30, 124, -17, 100, 0, 74, 14,
+        39, 24, 9, 32, -3, 22,
+    )
+    fill(49, -4, 12, 42, 9, 85, -3, 115, -18, 94, 0, 57, 17, 9, 32)
+    fill(35, 12, -8, 36, -14, 78, -26, 56, -12, 39, -8)
+    line(glow, 4, -18, -12, 9, -23, 46, -22, 67, -32, 84, -32)
+    line(glow, 3, 73, -13, 110, -24, 138, -48)
+    line(0, 2, 58, -14, 80, -16, 99, -23)
+    line(6, 2, 67, 6, 92, -6, 115, -14)
+
+
+def sleeve(im, x, y, spread):
+    p = Pen(im)
+    # Elbow stays low as the wrist rolls from the wave to an open hand.
+    p.fill(0, x - 35, y - 8, x + 32, y + 6, x + 76, 414, x + 68, 435, x - 100, 435, x - 117, 372, x - 63, y + 63)
+    p.fill(10,
+        x - 33, y - 5, x + 30, y + 7, x + 37, y + 41, x + 54, y + 53, x + 51, y + 82,
+        x + 67, 422, x + 60, 439, x - 96, 439, x - 112, 389, x - 55, y + 57,
+    )
+    p.fill(
+        27, x - 34, y + 6, x + 19, y + 17, x - 25, y + 27, x - 51, y + 78, x - 86, 401, x - 102, 403, x - 54, y + 56
+    )
+    p.fill(43, x - 55, y + 57, x - 29, y + 43, x + 4, y + 46, x - 30, y + 49)
+    p.fill(26, x + 31, y + 41, x + 50, y + 54, x + 8, y + 81, x + 38, y + 55, x - 6, y + 52)
+    p.line(69, 3, x - 19, y + 3, x - 36, y + 6, x - 43, y + 43, x - 57, y + 57, x - 92, 393)
+    p.line(80, 3, x + 29, y + 9, x + 38, y + 42, x + 53, y + 53, x + 51, y + 86, x + 67, 424)
+    cuff = Pen(im, x, y, 1, 0.13 - 0.63 * spread)
+    cuff.fill(38, -33, -3, 34, -4, 36, 30, -36, 33)
+    cuff.line(90, 2, -34, -4, 34, -5, 36, 30)
+    for i in range(-30, 34, 6):
+        cuff.line(6, 3, i, 0, i - 1, 27)
+    if spread > 0.55:
+        cuff.line(G + 80, 3, -28, -3, 34, -5)
+
+
+def plasma(im, x, y, r, t):
+    if r < 1:
+        return
+    p = Pen(im, x, y, r / 74)
+    # Concentric halftone glow and electrical filaments attached to the glass.
+    for radius, c in [
+        (105, 4),
+        (95, 7),
+        (85, 12),
+        (77, 45),
+        (74, 92),
+        (72, 28),
+        (68, 16),
+        (60, 10),
+        (51, 6),
+        (35, 10),
+        (24, 17),
+        (16, 35),
+    ]:
+        p.oval(G + c, 0, 0, radius)
+    for i in range(10):
+        angle = i * pi / 5 + sin(t * 2 + i * 3) * 0.32 + t * 0.59
+        trail = []
+        for j in range(13):
+            d = 6 + j * 5.5
+            a = angle + 0.20 * sin(t * 7.2 + i * 2 + j * 0.6) + 0.095 * cos(j * 7 + t * 14 + i * 22)
+            trail.extend((d * cos(a), d * sin(a)))
+        p.line(G + 44, 5, *trail)
+        p.line(230 if i % 2 else G + 92, 2, *trail)
+        p.oval(231, *trail[-2:], 2)
+        p.line(G + 69, 1,
+            *trail[8:14], 51 * cos(angle - 0.3), 51 * sin(angle - 0.3), 63 * cos(angle - 0.23), 63 * sin(angle - 0.23),
+        )
+    for i in range(2):
+        a = t * 3.3 + i * pi
+        arc = []
+        for j in range(13):
+            b = a + j * 0.052
+            arc.extend((74 * cos(b), 74 * sin(b)))
+        p.line(231, 3, *arc)
+    p.oval(G + 93, 0, 0, 13)
+    p.oval(231, 0, 0, 8)
+    p.line(231, 2, -26, 0, 26, 0)
+    p.line(231, 2, 0, -21, 0, 21)
+    rng = Random(16)
+    for i in range(24):
+        phase = (rng.random() + t * 0.6) % 1
+        a = rng.random() * 2 * pi + t * 0.35
+        d = 79 + phase * 44
+        xx, yy = d * cos(a), d * sin(a)
+        c = G + int(96 * (1 - phase))
+        if i % 4 == 0 and r > 45:
+            p.text(c, xx - 2, yy - 4, "01+*<>"[i // 4], 12)
+        else:
+            p.oval(c, xx, yy, 2)
+
+
+def hello(im, t):
+    a = ease(t, 2.68, 3.46)
+    power = ease(t, 3.40, 4.51)
+    z = sin(t * 3)
+    x = 196 - 13 * a
+    y = 156 + 4 * z + 6 * a
+    hoodie(im, x, y, 1.07, power)
+    face(
+        im,
+        x + 3 * z,
+        y,
+        1.07,
+        -0.05 + 0.07 * sin(t * 3.5) + 0.10 * a,
+        t,
+        turn=a,
+        voice=(0.18 < t < 1.3 or 1.55 < t < 2.48),
+        light=power,
+    )
+    hand_x = 412 - 73 * a
+    hand_y = 248 + 74 * a + 4 * sin(t * 3.4)
+    if power:
+        plasma(im, 410 + 6 * sin(t * 3.4), 242 - power * (79 + 8 * sin(t * 3)), (73 + 4 * sin(7 * t)) * power, t)
+    if a < 0.52:
+        wave(im, hand_x, hand_y, 0.29 * sin(t * 7.6) + 1.12 * ease(a, 0.1, 0.53))
+    else:
+        palm(im, hand_x, hand_y, 0.86, -0.15 - 0.7 * (1 - a), power)
+    sleeve(im, hand_x, hand_y, a)
+
+
+def city(p, t):
+    rng = Random(98)
+    for x in range(0, W, 28):
+        y = rng.randrange(42, 154)
+        p.fill(5, x, y, x + 23, y, x + 23, 259, x, 259)
+        if x % 3 == 0:
+            p.line(21, 1, x + 10, y, x + 10, y - 20)
+            p.oval(55 if sin(5 * t) > 0 else 9, x + 10, y - 20, 1)
+        for j in range(y + 6, 214, 11):
+            for k in range(x + 4, x + 22, 6):
+                if rng.random() > 0.58:
+                    p.line(rng.choice([13, 20, 28, 38]), 2, k, j, k + 2, j)
+    for j in range(70):
+        x, y = rng.randrange(W), rng.randrange(130)
+        p.oval(35 + round(27 * sin(t * 2 + j)), x, y, 1)
+    p.line(15, 3, 0, 213, W, 213)
+    for x in (29, 270, 497):
+        p.line(0, 12, x, 19, x, 211)
+        p.line(13, 3, x, 19, x, 211)
+
+
+def laptop(p, t):
+    fill, line = p.fill, p.line
+    # Lid and display share a vanishing direction with the keyboard.
+    fill(84, 299, 271, 331, 116, 341, 112, 521, 149, 525, 157, 496, 315, 490, 319)
+    fill(22, 298, 272, 332, 118, 339, 114, 519, 151, 491, 316)
+    fill(0, 310, 267, 341, 126, 507, 160, 480, 304)
+    p.oval(G + 77, 426, 138, 2)
+
+    def uv(u, v):
+        return (341 + 166 * u - 30 * v, 126 + 34 * u + 141 * v + 3 * u * v)
+
+    def bar(c, w, u, v, d):
+        line(c, w, *uv(u, v), *uv(u + d, v))
+
+    for j in range(3):
+        bar(46 if j else G + 98, 4, 0.045 + 0.044 * j, 0.05, 0.018)
+    bar(29, 2, 0.02, 0.10, 0.96)
+    for i in range(10):
+        bar(34, 2, 0.045, 0.165 + 0.071 * i, 0.033)
+    rng = Random(101)
+    count = (t - 7.74) * 3
+    for i in range(10):
+        v = 0.165 + 0.071 * i
+        u = 0.13 + 0.08 * (0, 1, 1, 2, 2, 1, 1, 2, 1, 0)[i]
+        cursor = 0.13 + 0.77 * ease(count - i, 0, 1)
+        for j in range(rng.randint(2, 5)):
+            length = min(rng.uniform(0.05, 0.23), 0.93 - u)
+            if u < cursor:
+                bar((G + 91, 87, 50, 69)[(i + j) % 4], 4, u, v, min(length, cursor - u))
+            u += length + 0.032
+    if count < 10:
+        bar(G + 95, 7, 0.14 + 0.76 * (count % 1), 0.165 + 0.071 * max(0, int(count)), 0.028)
+    else:
+        bar(G + 89, 4, 0.13, 0.92, 0.58 * ease(count, 10, 11))
+        line(G + 98, 4, *uv(0.78, 0.9), *uv(0.82, 0.94), *uv(0.9, 0.83))
+    fill(58, 299, 271, 493, 314, 383, 380, 180, 331)
+    fill(91, 180, 331, 383, 380, 493, 314, 493, 321, 383, 389, 180, 339)
+    fill(24, 380, 380, 493, 314, 493, 321, 381, 388)
+    for j in range(5):
+        for i in range(13):
+            x = 299 + i * 13.6 - j * 11
+            y = 280 + i * 3.13 + j * 6.1
+            fill(3, x, y, x + 11, y + 2.4, x + 2, y + 7.3, x - 9, y + 4.8)
+    line(26, 1, 285, 339, 348, 354, 320, 368, 258, 353, 285, 339)
+
+
+def typing_hand(im, x, y, t, far):
+    p = Pen(im, x, y, 0.74 if far else 0.85, -0.1 if far else 0)
+    tone = 56 if far else 87
+    p.fill(tone, -13, -16, 42, -26, 66, -17, 58, 12, 1, 19, -16, 10)
+    for j in range(4):
+        tap = sin(17 * t + 1.8 * j) ** 4
+        xx = 54 - 7 * j
+        yy = -21 + j * 7
+        path = (xx - 14, yy, xx + 16 - j * 2, yy - 4 + 5 * tap, xx + 39 - 4 * j, yy + 9 + 9 * tap)
+        p.line(1, 13, *path)
+        p.line(tone, 9, *path)
+        p.line(G + 91 if j == 0 else 94, 2, xx, yy - 4, xx + 13 - j * 2, yy - 7 + 5 * tap)
+    p.fill(42, -8, 5, 16, 12, 43, 7, 26, 16, 1, 18)
+    p.line(70, 10, 12, 12, 29, 17, 47, 25)
+
+
+def desk(im, t):
+    p = Pen(im)
+    city(p, t)
+    fill, line = p.fill, p.line
+    # Desk, chair, and the pool of light under the laptop.
+    fill(13, 0, 257, W, 257, W, 405, 0, 405)
+    fill(24, 291, 267, 538, 344, 331, 390, 167, 342)
+    for j in range(19):
+        x = round((j * 163) % W)
+        line(31, 1, x, 260 + j * 7, x + 48, 260 + j * 7)
+    line(76, 3, 0, 405, W, 405)
+    line(18, 9, 0, 412, W, 412)
+    fill(45, 0, 110, 41, 110, 68, 131, 116, 432, 17, 432)
+    fill(7, 0, 118, 38, 116, 55, 131, 99, 432, 10, 432)
+    line(24, 7, 9, 133, 22, 246, 47, 335, 49, 432)
+    z = sin(t * 3.4)
+    hoodie(im, 137, 131 + z * 2, 0.706, 0.7)
+    face(
+        im, 148 + 4 * z, 131 + 3 * z, 0.72, 0.29 + 0.04 * sin(t * 4) - 0.17 * ease(t, 10.7, 11.6), t, turn=1, light=0.6
+    )
+    laptop(p, t)
+    # A match cut carries the same ball of light into the code editor.
+    a = ease(t, 7.2, 7.98)
+    if a < 1:
+        plasma(im, 407, 160 + 53 * a, 74 * (1 - a), t)
+    fill(21, 204, 230, 257, 282, 338, 269, 352, 296, 229, 331, 189, 263)
+    line(70, 3, 210, 234, 258, 282, 333, 267)
+    typing_hand(im, 310, 288 + sin(19 * t), t + 0.17, True)
+    line(1, 22, 298, 279, 311, 304)
+    line(69, 2, 302, 273, 316, 302)
+    # Near elbow, forearm, cuff, wrist, and fingers.
+    typing_hand(im, 271 + 5 * sin(4 * t), 324 + 2 * sin(17 * t), t, False)
+    fill(76, 61, 229, 111, 235, 162, 315, 257, 303, 279, 297, 291, 346, 258, 361, 105, 380, 79, 371, 55, 274)
+    fill(9, 61, 231, 109, 237, 158, 320, 255, 306, 280, 347, 250, 360, 103, 378, 81, 370, 56, 268)
+    fill(36, 62, 233, 91, 222, 124, 244, 111, 242, 93, 234, 67, 259, 91, 341, 71, 312)
+    fill(29,
+        84, 347, 127, 321, 152, 331, 133, 344, 121, 353,
+        138, 337, 257, 312, 264, 326, 187, 331, 183, 341,
+        174, 332, 136, 359,
+    )
+    fill(27, 97, 368, 254, 348, 151, 364)
+    line(2, 14, 260, 306, 273, 350)
+    for j in range(5):
+        line(47, 2, 254 + 5 * j, 308 - 2 * j, 265 + 5 * j, 352 - 2 * j)
+    # Steam trails rise from the cup.
+    for j in range(2):
+        for i in range(23):
+            xx = 460 + j * 15 + 6 * sin(i * 0.25 + 4 * t + j)
+            p.oval(round((24 - abs(i - 10)) * 1.7), xx, 349 - ((i * 2 + 17 * t) % 46), 1)
+    p.oval(65, 503, 376, 16, 17)
+    p.oval(7, 503, 376, 12, 12)
+    fill(58, 444, 350, 494, 350, 490, 394, 485, 398, 452, 398, 448, 394)
+    fill(19, 456, 351, 492, 351, 488, 393, 481, 397, 465, 397)
+    p.oval(94, 469, 350, 25, 5)
+    p.oval(3, 469, 350, 21, 3)
+    p.text(G + 96, 461, 369, ">_", 15)
+
+
+def audio(p, x, y, t):
+    for i in range(5):
+        height = 2 + round(abs(sin(i * 1.7 + t * 11)) * (13 - abs(i - 2) * 4))
+        p.line(G + 93, 4, x + i * 7, y - height, x + i * 7, y + height)
+
+
+def customer(im, y, t, second, talking):
+    panel = Image.new("L", (216, 155), 7)
+    pen = Pen(panel)
+    pen.line(20, 7, 0, 105, 216, 105)
+    for j in range(4):
+        pen.line(15, 4, 150, 19 + j * 11, 207, 19 + j * 11)
+    xx = 104 + sin(t * 2) * 3
+    yy = 70 + 2 * sin(t * 6) if talking else 69 + 2 * cos(t * 3)
+    p = Pen(panel, xx, yy, 1, 0.045 * sin(4 * t + second))
+    fill, oval, line = p.fill, p.oval, p.line
+    skin = 84 if second else 57
+    if second:
+        oval(38, 15, -31, 37)
+        oval(1, 15, -31, 35)
+        oval(26, 1, -10, 44, 50)
+        oval(1, 2, -8, 42, 49)
+    else:
+        oval(19, 0, -12, 43, 44)
+        for i in range(8):
+            a = i * 0.38
+            oval(38, 32 * cos(a), -21 - 25 * sin(a), 12)
+            oval(0, 31 * cos(a), -19 - 23 * sin(a), 12)
+    for sign in (-1, 1):
+        oval(skin, 36 * sign, 2, 7, 12)
+    fill(34, -16, 29, 14, 28, 21, 55, 55, 74, -58, 74, -22, 53)
+    fill(skin, -35, -23, -24, -37, -7, -40, 18, -32, 34, -26, 35, 8, 27, 29, 10, 43, -10, 43, -30, 28, -36, 8)
+    fill(32, 18, -31, 34, -26, 35, 12, 24, 31, 8, 41, 23, 15)
+    if second:
+        fill(4, -40, -14, -31, -39, 1, -47, 29, -30, 20, -4, 17, -22, -2, -32, -23, -11, -20, -20)
+    else:
+        fill(9, -39, -8, -36, -39, 30, -41, 38, -15, 24, -27, 13, -22, 19, -30, 0, -26, -18, -30, -32, -18)
+        fill(11, -35, 0, -21, 23, -13, 16, 10, 16, 22, 26, 34, 3, 30, 30, 13, 45, -12, 45, -31, 28)
+    for sign in (-1, 1):
+        ex = sign * 17
+        line(2, 3, ex - 10, -11, ex, -14, ex + 9, -12)
+        if not second:
+            oval(1, ex, -1, 16, 14)
+            oval(71, ex, -1, 13, 11)
+            line(99, 2, ex + 3, -7, ex + 8, -4)
+        line(3, 2, ex - 8, -2, ex - 3, -4, ex + 5, -2)
+        if (t + 0.5 * second) % 3 > 0.15:
+            oval(0, ex - 2, -1, 3, 5)
+    line(15, 2, -3, 0, -6, 10, 0, 12)
+    if talking:
+        fill(1, -15, 19, 10, 19, 6, 23 + 5 * abs(sin(14 * t)), -8, 23 + 5 * abs(sin(14 * t)))
+        line(99, 2, -9, 21, 5, 21)
+        audio(p, -89, -30, t)
+    else:
+        line(1 if second else 82, 2, -13, 19, -5, 23, 5, 23, 11, 20)
+    fill(68 if second else 31, -85, 100, -74, 67, -25, 51, 0, 69, 26, 52, 71, 66, 87, 100)
+    line(15, 4, -22, 52, -1, 73, 23, 54)
+    if talking:
+        pen.line(G + 92, 4, 0, 0, 0, 154)
+    im.paste(panel, (300, y))
+
+
+def call(im, t):
+    p = Pen(im)
+    voice = 14.34 < t < 16.18 or 18.52 < t < 20.15
+    tilt = sin(t * 6 if voice else t * 3)
+    hoodie(im, 141, 168 + tilt * 3, 0.93, 0.5)
+    face(im, 142, 167 + tilt * 4, 0.92, 0.03 + 0.06 * tilt, t, turn=1, voice=voice, headset=True, light=0.5)
+    if voice:
+        audio(p, 234, 218, t)
+    customer(im, 31, t, False, 12.02 < t < 14.18)
+    customer(im, 196, t, True, 16.39 < t < 18.26)
+    # The monitor stand sits behind the speaker's hand.
+    p.fill(18, 301, 353, 515, 353, 515, 367, 300, 367)
+    p.line(48, 2, 301, 366, 515, 366)
+    p.oval(G + 96, 500, 360, 2)
+    p.fill(42, 391, 368, 422, 368, 426, 398, 463, 402, 463, 406, 351, 406, 351, 402, 387, 398)
+    p.line(70, 2, 391, 368, 387, 398, 351, 402)
+    p.line(30, 3, 276, 409, 535, 409)
+    a = ease(t, 14, 14.72) - ease(t, 16.05, 16.8) + ease(t, 18.28, 18.86) - ease(t, 20, 20.63)
+    if t > 18.48:
+        # Share the test output in the top pane after the demo.
+        p.fill(3, 300, 31, 515, 31, 515, 185, 300, 185)
+        p.text(72, 317, 55, "$ test login", 19)
+        p.text(G + 95, 317, 96, "> bug caught", 21)
+        p.text(87, 317, 138, "auth.test", 16)
+        p.line(G + 94, 4, 469, 140, 475, 146, 488, 131)
+    if a > 0:
+        x = 253 + 12 * a
+        y = 478 - 140 * a + 7 * sin(6 * t)
+        palm(im, x, y, 0.73, -0.36 + 0.10 * sin(6 * t), 0.3)
+        p.fill(12, 145, 432, 197, y + 47, x - 16, y - 10, x + 21, y + 19, x - 14, y + 90, 265, 441)
+        p.line(65, 3, 145, 432, 197, y + 47, x - 16, y - 10, x + 21, y + 19, x - 16, y + 90)
+        p.line(42, 5, x - 39, y + 7, x + 8, y + 48)
+        p.line(65, 2, x - 44, y + 13, x + 4, y + 54)
+
+
+# Each occupied cell becomes a single ASCII character in the nameplate.
+letters = {
+    "K": ["##   ##", "##  ## ", "## ##  ", "####   ", "## ##  ", "##  ## ", "##   ##"],
+    "A": ["  ###  ", " ## ## ", "##   ##", "##   ##", "#######", "##   ##", "##   ##"],
+    "U": ["##   ##", "##   ##", "##   ##", "##   ##", "##   ##", "##   ##", " ##### "],
+    "S": [" ######", "##     ", "##     ", " ##### ", "     ##", "     ##", "###### "],
+    "H": ["##   ##", "##   ##", "##   ##", "#######", "##   ##", "##   ##", "##   ##"],
+    "L": ["##     ", "##     ", "##     ", "##     ", "##     ", "##     ", "#######"],
+}
+rows = ["  ".join(letters[ch][i] for ch in "KAUSHAL") for i in range(7)]
+assert all(len(row) == 61 for row in rows)
+
+
+# Start time, terminal speaker or prompt, and the two lines to type.
+CUES = [
+    (0, "./profile", "Hi, I'm Kaushal.", "I build developer tools."),
+    (3.2, "./idea", "AI writes code.", "What if it breaks something?"),
+    (7.2, "./build", "So I built OsmoGrep.", "It runs tests on AI edits."),
+    (11.84, "./call", "customer", "What if we break login?"),
+    (14.24, "./call", "kaushal", "Let's try it together."),
+    (16.32, "./call", "customer", "Did the tests catch it?"),
+    (18.40, "./call", "kaushal", "Yep. Before we merged it."),
+]
+N_FRAMES = 260
+FRAME_MS = 80
+CHAPTERS = [cue[0] for cue in CUES[:4]] + [N_FRAMES * FRAME_MS / 1000]
+
+
+def baseline_text(bar):
+    draw = ImageDraw.Draw(bar)
+
+    def text(x, y, s, px, c, weight=True):
+        draw.text((x, y), s, fill=c, font=font(px, weight), anchor="ls")
+
+    return text
+
+
+@cache
+def identity():
+    bar = Image.new("RGB", (550, H), BG)
+    text = baseline_text(bar)
+    text(0, 49, "kaushal@wick", 22, MINT)
+    text(159, 49, ":~$", 22, PALETTE[5], False)
+    for i, row in enumerate(rows):
+        edge = "".join(
+            "+" if i < 6 and ch == "#" and (j == 0 or row[j - 1] == " ") else ch for j, ch in enumerate(row)
+        )
+        text(4, 99 + i * 13, row.replace("#", ":"), 15, PALETTE[3])
+        text(0, 94 + i * 13, edge, 15, INK)
+    text(0, 225, "Systems engineer", 23, INK)
+    text(231, 225, "/", 22, MINT)
+    text(258, 225, "Technical writer", 23, INK)
+    text(0, 260, "India  ·  UTC+05:30", 21, PALETTE[5], False)
+    return bar
+
+
+def panel(t):
+    start, cmd, first, second = next(c for c in reversed(CUES) if c[0] <= t)
+    dt = t - start
+    bar = identity().copy()
+    d = ImageDraw.Draw(bar)
+    text = baseline_text(bar)
+    text(213, 49, cmd, 22, INK, False)
+    # Four advancing segments make the reading time visible.
+    for j, (a, b) in enumerate(pairwise(CHAPTERS)):
+        x = 409 + j * 35
+        width = round(27 * min(1, max(0, (t - a) / (b - a))))
+        d.rectangle((x, 40, x + 27, 43), fill=PALETTE[2])
+        if width:
+            d.rectangle((x, 40, x + width, 43), fill=MINT)
+    if cmd == "./call":
+        text(0, 331, "@" + first, 25, MINT)
+        x, y = 0, 377
+        line = second[: int(dt * 34) + 1]
+    else:
+        text(0, 331, ">", 27, MINT)
+        line = first[: int(dt * 28) + 3]
+        x, y = 32, 331
+        if dt > 0.87:
+            text(x, y, first, 27, INK)
+            x, y = 32, 377
+            line = second[: int((dt - 0.87) * 28) + 1]
+    text(x, y, line, 27, INK)
+    end = round(x + font(27).getlength(line)) + 4
+    assert end + 14 < bar.width
+    if dt < 1.44 or int(dt * 3) % 2 == 0:
+        d.rectangle((end, y - 21, end + 12, y + 2), fill=MINT)
+    palette = Image.new("P", (1, 1))
+    palette.putpalette(PAL)
+    return bar.quantize(palette=palette, dither=Image.Dither.NONE)
+
+
+def scene(t):
+    im = Image.new("L", (W, H))
+    if t < CHAPTERS[2]:
+        hello(im, t)
+    elif t < CHAPTERS[3]:
+        desk(im, t)
+    else:
+        call(im, t)
+    return print_frame(im)
+
+
+def compose(im, info, phone):
+    canvas = Image.new("P", (606, 862) if phone else (1152, H))
+    canvas.putpalette(PAL)
+    canvas.paste(im, (31, 0) if phone else (0, 0))
+    canvas.paste(info, (28, H) if phone else (576, 0))
+    return canvas
+
+
+def render():
+    frames = []
+    for i in range(N_FRAMES):
+        t = i * FRAME_MS / 1000
+        frames.append((scene(t), panel(t)))
+    ASSETS.mkdir(exist_ok=True)
+    for phone in (False, True):
+        stem = "story-mobile" if phone else "story"
+        dest = ASSETS / (stem + ".gif")
+        still = compose(scene(5.18), panel(2.4), phone)
+        still.save(ASSETS / (stem + ".png"))
+        first = compose(*frames[0], phone)
+        first.save(
+            dest,
+            save_all=True,
+            append_images=(compose(*f, phone) for f in frames[1:]),
+            duration=FRAME_MS,
+            loop=0,
+            disposal=1,
+            optimize=True,
+        )
+        with Image.open(dest) as animation:
+            assert animation.n_frames == N_FRAMES and animation.info["loop"] == 0
+            assert animation.info["duration"] == FRAME_MS
+            # Catch a frozen or mis-encoded illustration even if the captions animate.
+            samples = set()
+            for second in (1, 5, 10, 13, 19):
+                animation.seek(second * 1000 // FRAME_MS)
+                x = 31 if phone else 0
+                samples.add(animation.crop((x, 0, x + W, H)).convert("RGB").tobytes())
+            assert len(samples) == 5
+            print(stem, animation.size, animation.n_frames, dest.stat().st_size, flush=True)
+
+
+if __name__ == "__main__":
+    render()
